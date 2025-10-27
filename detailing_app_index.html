@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Detaling App — Acces Controlat</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--accent:#0b67ff;--muted:#666;--success:#4caf50}
+    body{font-family:Inter,ui-sans-serif;margin:0;background:var(--bg);color:#111}
+    .wrap{max-width:900px;margin:30px auto;padding:16px}
+    h1{font-size:22px;margin:0 0 8px 0}
+    .card{background:var(--card);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,0.08);padding:14px;margin-bottom:16px}
+    label{font-size:14px;color:var(--muted)}
+    input[type=text]{width:100%;padding:10px;margin-top:4px;border:1px solid #ddd;border-radius:8px;font-size:14px}
+    button{background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:8px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid #c9d6ff}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{border-bottom:1px solid #f0f2f6;padding:6px 8px;font-size:14px;text-align:left}
+    th{font-weight:600;color:#333}
+    .muted{color:var(--muted);font-size:13px}
+    .machines-list{max-height:200px;overflow:auto}
+    .toast{position:fixed;bottom:20px;right:20px;padding:12px 16px;background:var(--success);color:#fff;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.15);opacity:0;transform:translateY(20px);transition:all 0.3s ease}
+    .toast.show{opacity:1;transform:translateY(0)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Detaling App — acces angajați</h1>
+
+    <div class="card">
+      <h3>Încărcare fișiere</h3>
+      <p class="muted">Încarcă fișierul cu mașini (<code>COD LOC</code>) și fișierul cu angajați (câte un nume pe linie).</p>
+      <input type="file" id="machinesFile" accept=".txt"> <br><br>
+      <input type="file" id="employeesFile" accept=".txt">
+    </div>
+
+    <div class="card">
+      <h3>Panel angajat</h3>
+      <label for="employeeName">Nume angajat</label>
+      <input id="employeeName" type="text" placeholder="Scrie numele tău exact ca în listă...">
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button id="assignBtn">Atribuie maşină</button>
+      </div>
+      <div id="assignResult" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <h3>Jurnal atribuire</h3>
+      <div style="margin-bottom:10px;display:flex;gap:8px">
+        <button id="exportTxt">Export .txt</button>
+        <button id="exportCsv" class="ghost">Export .csv</button>
+        <button id="resetAll" style="background:#d9534f">Resetare totală</button>
+      </div>
+      <table id="recordsTable"><thead><tr><th>Angajat</th><th>Maşină</th><th>Locaţie</th><th>Dată/Ora</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+let machines=[]; // {code,location}
+let employees=[]; // ["Andrei",...]
+let records=[]; // {employee,code,location,datetime}
+
+function parseMachines(txt){return txt.split(/\\r?\\n/).map(l=>l.trim()).filter(Boolean).map(line=>{const p=line.split(/\\s+/);return{code:p[0],location:p.slice(1).join(' ')}})}
+function parseEmployees(txt){return txt.split(/\\r?\\n/).map(l=>l.trim()).filter(Boolean)}
+
+function handleMachines(file){const r=new FileReader();r.onload=e=>{machines=parseMachines(e.target.result);saveAll();showToast('Lista de mașini încărcată!');};r.readAsText(file,'utf-8');}
+function handleEmployees(file){const r=new FileReader();r.onload=e=>{employees=parseEmployees(e.target.result);saveAll();showToast('Lista de angajați încărcată!');};r.readAsText(file,'utf-8');}
+
+document.getElementById('machinesFile').addEventListener('change',e=>{const f=e.target.files[0];if(f)handleMachines(f);});
+document.getElementById('employeesFile').addEventListener('change',e=>{const f=e.target.files[0];if(f)handleEmployees(f);});
+
+document.getElementById('assignBtn').addEventListener('click',()=>{
+  const name=document.getElementById('employeeName').value.trim();
+  if(!name){showMsg('Introdu numele.');return;}
+  if(!employees.includes(name)){showMsg('Numele nu există în lista angajaților.');return;}
+  if(machines.length===0){showMsg('Nu sunt mașini disponibile.');return;}
+  const car=machines.shift(); // elimină prima mașină
+  const rec={employee:name,code:car.code,location:car.location,datetime:new Date().toLocaleString('ro-RO')};
+  records.push(rec);
+  saveAll();renderRecords();showMsg(`Atribuit: ${car.code} — ${car.location}`);
+});
+
+function showMsg(msg){const el=document.getElementById('assignResult');el.innerHTML=`<div class='card' style='background:#e8f0ff;margin-top:6px'>${msg}</div>`;setTimeout(()=>el.innerHTML='',4000);}
+
+function renderRecords(){const tb=document.querySelector('#recordsTable tbody');tb.innerHTML='';records.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${r.employee}</td><td>${r.code}</td><td>${r.location}</td><td>${r.datetime}</td>`;tb.appendChild(tr);});}
+
+function exportTxt(){if(records.length===0){alert('Nu există înregistrări');return;}const lines=records.map(r=>`${r.employee} | ${r.code} | ${r.location} | ${r.datetime}`);downloadFile(lines.join('\\n'),'detailing_records.txt','text/plain');}
+function exportCsv(){if(records.length===0){alert('Nu există înregistrări');return;}const header='employee,code,location,datetime';const rows=records.map(r=>`${csv(r.employee)},${csv(r.code)},${csv(r.location)},${csv(r.datetime)}`);downloadFile([header].concat(rows).join('\\n'),'detailing_records.csv','text/csv');}
+function csv(s){return '\"'+String(s).replaceAll('\"','\"\"')+'\"';}
+function downloadFile(content,name,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
+
+document.getElementById('exportTxt').addEventListener('click',exportTxt);
+document.getElementById('exportCsv').addEventListener('click',exportCsv);
+
+document.getElementById('resetAll').addEventListener('click',()=>{
+  if(!confirm('Ești sigur că vrei să resetezi toate datele?'))return;
+  machines=[];employees=[];records=[];localStorage.clear();renderRecords();showToast('Toate datele au fost resetate cu succes!');
+});
+
+function showToast(text){const toast=document.getElementById('toast');toast.textContent=text;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),3000);}
+
+function saveAll(){localStorage.setItem('det_machines_v2',JSON.stringify(machines));localStorage.setItem('det_employees_v2',JSON.stringify(employees));localStorage.setItem('det_records_v2',JSON.stringify(records));}
+function loadAll(){machines=JSON.parse(localStorage.getItem('det_machines_v2')||'[]');employees=JSON.parse(localStorage.getItem('det_employees_v2')||'[]');records=JSON.parse(localStorage.getItem('det_records_v2')||'[]');renderRecords();}
+
+window.addEventListener('DOMContentLoaded',loadAll);
+</script>
+</body>
+</html>
